@@ -82,11 +82,26 @@ function get_db_connection() {
     if ($db_driver === 'mysql' || !empty($db_host)) {
         try {
             $dsn = "mysql:host={$db_host};port={$db_port};dbname={$db_name};charset=utf8mb4";
-            $pdo = new PDO($dsn, $db_user, $db_pass, [
+            $options = [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4"
-            ]);
+            ];
+
+            // Enable SSL/TLS if DB_SSL is set or when connecting to TiDB Cloud
+            $db_ssl = strtolower(getenv('DB_SSL') ?: '');
+            if ($db_ssl === 'true' || $db_ssl === '1' || stripos($db_host, 'tidbcloud.com') !== false) {
+                $ca_paths = ['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt'];
+                foreach ($ca_paths as $ca_path) {
+                    if (file_exists($ca_path)) {
+                        $options[PDO::MYSQL_ATTR_SSL_CA] = $ca_path;
+                        break;
+                    }
+                }
+                $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+            }
+
+            $pdo = new PDO($dsn, $db_user, $db_pass, $options);
 
             require_once __DIR__ . '/init_db.php';
             init_database_schema($pdo);
